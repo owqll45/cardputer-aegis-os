@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cardputer ADV 开机动画 · 四方向候选</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hd">
+  <div class="hd-l">
+    <h1>Cardputer ADV 开机动画 · 四方向候选</h1>
+    <p class="sub">同一套开头（背光渐亮 + 五位数平滑计数），四种后续主体与接屏方式。画面按 <b>240×135 / RGB565</b> 逐像素渲染后放大，颜色先量化到 565 再上屏。</p>
+  </div>
+  <div class="chips">
+    <span class="chip">240×135</span>
+    <span class="chip">RGB565</span>
+    <span class="chip">无 PSRAM</span>
+    <span class="chip">ESP-IDF / M5GFX</span>
+    <span class="chip">复用已有画布</span>
+  </div>
+</header>
+
+<div class="bar">
+  <div class="tabs" id="tabs"></div>
+  <div class="sep"></div>
+  <button id="btnPlay" class="btn">暂停</button>
+  <button id="btnReplay" class="btn">重播</button>
+  <button id="btnStep" class="btn" title="前进 1/60 秒">逐帧</button>
+  <label class="sel"><span>速度</span>
+    <select id="speed">
+      <option value="0.25">0.25×</option>
+      <option value="0.5">0.5×</option>
+      <option value="1" selected>1×</option>
+    </select>
+  </label>
+  <label class="sel"><input type="checkbox" id="fps30"><span>按真机 30fps 步进</span></label>
+  <label class="sel"><input type="checkbox" id="loop" checked><span>循环</span></label>
+  <div class="sep"></div>
+  <div class="acc" id="acc" title="系统设置里的强调色（NVS accent）"></div>
+</div>
+
+<main class="wrap">
+  <section class="stage-col">
+    <div id="stage" data-mode="single"></div>
+    <div class="hud" id="hud"></div>
+  </section>
+
+  <aside class="side">
+    <div id="note"></div>
+    <div class="card">
+      <h3>共用开头（四方案一致）</h3>
+      <ul class="kv">
+        <li><b>0.00–0.10s</b> 背光 0，纯黑。真机上就是复位到 <code>M5.begin()</code> 返回之间的空窗。</li>
+        <li><b>0.10–0.58s</b> 背光 0→目标，占空比 <code>duty = p^2.2</code>；亮度一上来就是"从黑里浮出来"，没有整屏白闪。</li>
+        <li><b>0.16–0.50s</b> 内容分层浮出：进度轨 → 计数器 → <code>AEGIS OS</code>。</li>
+        <li><b>0.10–1.42s</b> 计数器 <code>0.00000 → 1.00000</code>：指数追赶 + 速度下限，逐位滚动，任何一帧只动最后几位。</li>
+        <li><b>1.42–1.74s</b> 各方案转场接桌面首屏；计数器淡出时正好停在 1.00000。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>帧预算（仅推屏）</h3>
+      <ul class="kv">
+        <li>主画布 <code>240×109×2B = 52.1KB</code>，顶栏 <code>240×26×2B = 12.5KB</code>（只变了才推）。</li>
+        <li>@40MHz SPI：主画布 <b>≈10.4ms</b> → 推屏本身就是 ~60fps 上限。</li>
+        <li>@80MHz SPI：<b>≈5.2ms</b>。真实时钟以真机 <code>PERF desktop fps=</code> 日志为准。</li>
+        <li>粒子/弧线绘制另算：A 最重（190 粒子），B/C/D 都只有几十条图元。</li>
+      </ul>
+    </div>
+  </aside>
+</main>
+
+<section class="facts">
+  <h2>这些约束是从仓库里读出来的</h2>
+  <ul>
+    <li><b>分辨率与色深</b>：主画布 <code>240×109</code> + 顶栏 <code>240×(135-109)</code>，都强制 <code>setColorDepth(16)</code> —— <code>awa/main/hal/display_manager.cpp:133-141</code>。所以整屏就是 240×135 / RGB565，且已有一块 52.1KB + 一块 12.5KB 的缓冲。</li>
+    <li><b>整屏 sprite 会失败</b>：<code>awa/main/apps/app_launcher/app_launcher.cpp:56</code> 把 <code>boot_anim()</code> 注释掉，理由写着 canvas creation fails (no PSRAM)。<code>boot_anim.cpp:30</code> 申请的正是 <code>240×135×2 = 64.8KB</code> 连续块。四个方案都只复用已有的两块画布，<b>不新增整屏分配</b>。</li>
+    <li><b>背光是软件可调</b>：<code>M5.Display.setBrightness()</code>，范围 0–255；设置项 <code>brightness</code> 被夹在 10–100% 再换算成 25–255 —— <code>awa/main/hal/hal_facade.cpp:73</code>、<code>awa/main/apps/app_settings/app_settings.cpp:212-218</code>。</li>
+    <li><b>现在的开机其实会闪一下</b>：<code>hal_facade.cpp:39</code> 先无条件 <code>setBrightness(255)</code>，等 NVS 读出来（<code>:73</code>）再按用户设置调暗，中间那一下就是满亮突变。渐亮方案要接管这两处。</li>
+    <li><b>首屏是什么</b>：<code>Launcher::onCreate()</code> → <code>start_menu()</code>（<code>app_launcher.cpp:56-58</code>）；桌面底是 <code>(20,0,40)→(60,10,120)</code> 的紫黑渐变 + 星 + <code>horizon_y=100</code> 的品红透视地板（<code>apps/app_launcher/view/menu/menu.cpp:337-380</code>，画布坐标 100 → 屏幕 y=126）。四个方案的开机底色直接用同一套渐变，转场不会出现"底色跳变"。</li>
+    <li><b>顶栏</b>：<code>apps/utils/ui_sysbar/ui_sysbar.cpp:20-24</code>，<code>0x0841</code> 底 + <code>0xE7BE</code> 字 + 强调色胶囊；强调色 5 档来自 <code>apps/utils/ui_theme.h:16-24</code>。</li>
+    <li><b>SPI2 与 LoRa 共用</b>：<code>hal_framework</code> 侧挂 <code>SPI2_HOST</code>（<code>hal/storage_manager.cpp:91-100</code>），整屏推屏期间不能插入 LoRa/SD 事务。四个方案的动画都在 Launcher 自己的上下文里推屏，不和 LoRa 事务交错。</li>
+    <li class="todo"><b>待真机验证</b>：① LCD SPI 实际时钟（40 还是 80MHz）；② <code>setBrightness(0)</code> 是否真的全黑、PWM 频率与低占空比是否可见闪；③ <code>M5.begin()</code> 内部是否已经把背光点亮（决定要不要在 begin 之前就把 BL 拉低）；④ <code>perf_boot("first_frame")</code> 的实测毫秒数，用来对齐计数器里程碑。</li>
+  </ul>
+</section>
+
+<footer class="ft">预览是 240×135 逐像素模拟，非真机录制。图标为首屏示意（真实是 48×48 位图，选中 64×64）。</footer>
+
+<script src="engine.js"></script>
+<script src="scenes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
