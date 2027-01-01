@@ -65,7 +65,9 @@ private:
     };
     Data_t _data;
 
-    void boot_anim();
+    void boot_start();
+    bool boot_tick();  // true = 开机动画仍占用屏幕（本帧不要画桌面）
+    bool boot_active() const;
 
     void start_menu();
     void update_menu(bool pushCanvas = true);

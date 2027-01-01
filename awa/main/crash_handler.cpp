@@ -66,7 +66,12 @@ void check_for_crash()
 
             // Recover app name
             if (_magic_word == CRASH_MAGIC) {
-                strncpy(info.task_name, _running_app_name, sizeof(info.task_name) - 1);
+                /* 显式截断：GCC14 下 strncpy 的"故意截断"会被判 stringop-truncation 错误 */
+                {
+                    size_t n = strnlen(_running_app_name, sizeof(info.task_name) - 1);
+                    memcpy(info.task_name, _running_app_name, n);
+                    info.task_name[n] = 0;
+                }
                 // Clear magic word so we don't show crash screen on next normal reboot
                 _magic_word = 0;
             } else {

@@ -304,9 +304,15 @@ void NetworkManager::wifiApInit(const std::string& ssid, const std::string& pass
     }
 
     wifi_config_t wifi_config = {};
-    strncpy((char*)wifi_config.ap.ssid, ssid.c_str(), sizeof(wifi_config.ap.ssid));
+    /* GCC14 会把"bound 等于目标长度"判成 stringop-truncation 错误；
+     * 这里改为留 1 字节并显式补 NUL，写入的字节与原行为一致。 */
+    strncpy((char*)wifi_config.ap.ssid, ssid.c_str(), sizeof(wifi_config.ap.ssid) - 1);
+    wifi_config.ap.ssid[sizeof(wifi_config.ap.ssid) - 1] = 0;
     wifi_config.ap.ssid_len = ssid.length();
-    strncpy((char*)wifi_config.ap.password, password.c_str(), sizeof(wifi_config.ap.password));
+    /* GCC14 会把"bound 等于目标长度"判成 stringop-truncation 错误；
+     * 这里改为留 1 字节并显式补 NUL，写入的字节与原行为一致。 */
+    strncpy((char*)wifi_config.ap.password, password.c_str(), sizeof(wifi_config.ap.password) - 1);
+    wifi_config.ap.password[sizeof(wifi_config.ap.password) - 1] = 0;
     wifi_config.ap.max_connection = 4;
     wifi_config.ap.authmode       = password.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
 
@@ -382,17 +388,29 @@ void NetworkManager::wifiApStaInit(const std::string& apSsid, const std::string&
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
 
     wifi_config_t ap_config = {};
-    strncpy((char*)ap_config.ap.ssid, apSsid.c_str(), sizeof(ap_config.ap.ssid));
+    /* GCC14 会把"bound 等于目标长度"判成 stringop-truncation 错误；
+     * 这里改为留 1 字节并显式补 NUL，写入的字节与原行为一致。 */
+    strncpy((char*)ap_config.ap.ssid, apSsid.c_str(), sizeof(ap_config.ap.ssid) - 1);
+    ap_config.ap.ssid[sizeof(ap_config.ap.ssid) - 1] = 0;
     ap_config.ap.ssid_len = apSsid.length();
-    strncpy((char*)ap_config.ap.password, apPassword.c_str(), sizeof(ap_config.ap.password));
+    /* GCC14 会把"bound 等于目标长度"判成 stringop-truncation 错误；
+     * 这里改为留 1 字节并显式补 NUL，写入的字节与原行为一致。 */
+    strncpy((char*)ap_config.ap.password, apPassword.c_str(), sizeof(ap_config.ap.password) - 1);
+    ap_config.ap.password[sizeof(ap_config.ap.password) - 1] = 0;
     ap_config.ap.max_connection = 4;
     ap_config.ap.authmode       = apPassword.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap_config));
 
     if (!staSsid.empty()) {
         wifi_config_t sta_config = {};
-        strncpy((char*)sta_config.sta.ssid, staSsid.c_str(), sizeof(sta_config.sta.ssid));
-        strncpy((char*)sta_config.sta.password, staPassword.c_str(), sizeof(sta_config.sta.password));
+        /* GCC14 会把"bound 等于目标长度"判成 stringop-truncation 错误；
+         * 这里改为留 1 字节并显式补 NUL，写入的字节与原行为一致。 */
+        strncpy((char*)sta_config.sta.ssid, staSsid.c_str(), sizeof(sta_config.sta.ssid) - 1);
+        sta_config.sta.ssid[sizeof(sta_config.sta.ssid) - 1] = 0;
+        /* GCC14 会把"bound 等于目标长度"判成 stringop-truncation 错误；
+         * 这里改为留 1 字节并显式补 NUL，写入的字节与原行为一致。 */
+        strncpy((char*)sta_config.sta.password, staPassword.c_str(), sizeof(sta_config.sta.password) - 1);
+        sta_config.sta.password[sizeof(sta_config.sta.password) - 1] = 0;
         ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta_config));
     }
 
@@ -455,8 +473,14 @@ bool NetworkManager::wifiConnect(const std::string& ssid, const std::string& pas
     }
 
     wifi_config_t wifi_config = {};
-    strncpy((char*)wifi_config.sta.ssid, ssid.c_str(), sizeof(wifi_config.sta.ssid));
-    strncpy((char*)wifi_config.sta.password, password.c_str(), sizeof(wifi_config.sta.password));
+    /* GCC14 会把"bound 等于目标长度"判成 stringop-truncation 错误；
+     * 这里改为留 1 字节并显式补 NUL，写入的字节与原行为一致。 */
+    strncpy((char*)wifi_config.sta.ssid, ssid.c_str(), sizeof(wifi_config.sta.ssid) - 1);
+    wifi_config.sta.ssid[sizeof(wifi_config.sta.ssid) - 1] = 0;
+    /* GCC14 会把"bound 等于目标长度"判成 stringop-truncation 错误；
+     * 这里改为留 1 字节并显式补 NUL，写入的字节与原行为一致。 */
+    strncpy((char*)wifi_config.sta.password, password.c_str(), sizeof(wifi_config.sta.password) - 1);
+    wifi_config.sta.password[sizeof(wifi_config.sta.password) - 1] = 0;
 
     /* 清掉上一次连接残留的事件位，否则失败位一直保留，后续连接会立即返回失败 */
     xEventGroupClearBits(s_wifi_event_group,

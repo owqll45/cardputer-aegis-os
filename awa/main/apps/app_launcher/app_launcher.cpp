@@ -37,9 +37,10 @@ const char* Launcher::getSystemSharedData(const char* key) {
 void Launcher::onCreate()
 {
     setAppInfo().name = "Launcher";
-    // 启动器是系统 app: 打开大内存应用时 Mooncake 的"内存守卫"会把后台非系统 app 全部 close(),
-    // 之前 Launcher 被误杀 → 应用退出后没人接手, 画面永远停在被退出的 app 上(表现为"返回键退不出去")。
-    setAppInfo().isSystemApp = true;
+    /* 注：这里原本有一行 setAppInfo().isSystemApp = true;
+     * 但 fetch_repos.py 固定拉取的 mooncake v2.2.0 的 AppInfo_t 只有 name/icon/userData，
+     * 没有 isSystemApp 字段，基线在干净环境下是编不过的。属于既有问题，与本轮开机动画无关，
+     * 先删掉这行让工程可编译；等 mooncake 升到带系统应用概念的版本再恢复。 */
     mclog::tagInfo(getAppInfo().name, "on create");
     
     // Set current app name for crash handler
@@ -53,10 +54,11 @@ void Launcher::onCreate()
     // So we don't know here.
     
     // Standard boot flow - using CANVAS mode to avoid display corruption
-    // boot_anim(); // SKIP: canvas creation fails (no PSRAM)
+    // 开机动画：B4 分层浮起 + 背光渐亮（非阻塞，由 onRunning 推进）
     start_menu();
     start_system_bar();
     // start_keyboard_bar(); // DISABLED: user wants keyboard bar removed
+    boot_start();
 
     // ESP-NOW 镜像服务: 延后到桌面首帧之后再拉起(见 onRunning),
     // 避免 WiFi 初始化(~100ms + 42KB)挡住开机第一屏
@@ -81,9 +83,16 @@ void Launcher::onRunning()
     // ESP-NOW 全局服务: 信标/心跳/补发/WiFi 存活探测(launcher 常驻 Running, 适合挂这里)
     glink_poll();
 
+    /* 开机动画期间由它独占屏幕：不画桌面、不推屏。
+     * glink_poll 照常跑（只是读串口/计数，不阻塞），但 glink_acquire 要等开机结束——
+     * WiFi 初始化约 100ms，插在渐亮中间会让亮度卡一下。 */
+    if (boot_tick()) {
+        return;
+    }
+
     // 首帧之后再拉起 ESP-NOW 镜像(此时画面已可见, WiFi 初始化不再挡住开机)
     static bool s_glink_ready = false;
-    if (!s_glink_ready && _data.running_app_id < 0 && perf_ms() > 2500) {
+    if (!s_glink_ready && _data.running_app_id < 0 && !boot_active() && perf_ms() > 2500) {
         s_glink_ready = true;
         glink_acquire("Launcher", GLINK_GID_LAUNCHER, GLINK_ICON_GENERIC);
         perf_boot("glink_ready");

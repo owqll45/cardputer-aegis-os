@@ -36,8 +36,13 @@ void HalFacade::init()
         gpio_pulldown_dis(GPIO_NUM_46);
         mclog::tagInfo(_tag, "GPIO46 restored to input (mic data in)");
     }
-    M5.Display.setBrightness(255);
-    mclog::tagInfo(_tag, "M5.begin() done, brightness set");
+    /* 上电先灭屏再画：ST7789 复位后 GRAM 是随机值，以前这里直接 setBrightness(255)，
+     * 那些随机像素会以全亮显示出来 —— 这就是"开机闪白"的根因（不是动画的问题）。
+     * 现在背光先置 0，并推一帧黑，把 GRAM 清干净；背光由开机渐亮从 0 拉到用户设置值。 */
+    M5.Display.setBrightness(0);
+    M5.Display.fillScreen(TFT_BLACK);
+    M5.Display.waitDisplay();
+    mclog::tagInfo(_tag, "M5.begin() done, backlight=0 (boot fade will raise it to target)");
 
     /* CRITICAL: Initialize display pointer AFTER M5.begin() */
     _display_manager.setDisplay(&M5.Display);
@@ -70,7 +75,9 @@ void HalFacade::init()
         int bright = _settings->GetInt("brightness", 100);
         if (bright < 10) bright = 10;
         if (bright > 100) bright = 100;
-        M5.Display.setBrightness((uint8_t)(bright * 255 / 100));
+        /* 只记下目标值，不在这里应用：开机渐亮要从 0 慢慢拉到这个值，
+         * 中途再写一次会让亮度跳变（以前的"先 255 再 用户值"就是这么闪的）。 */
+        _brightness_target = (uint8_t)(bright * 255 / 100);
 
         applyTimeZone(_settings->GetInt("tz_offset", 8));
 

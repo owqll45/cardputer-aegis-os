@@ -639,7 +639,8 @@ void AppZdMsg::onClose()
 
 void AppZdMsg::set_toast(const char* s)
 {
-    snprintf(_toast, sizeof(_toast), "%s", s ? s : "");
+    /* 显式截断到缓冲区长度：GCC14 下 "%s" 会被判 format-truncation 错误（基线编不过） */
+    snprintf(_toast, sizeof(_toast), "%.47s", s ? s : "");
     _toast_ms = zdlink_now_ms();
 }
 

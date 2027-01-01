@@ -83,7 +83,9 @@ static void send_app_info()
     pkt[0] = 'G'; pkt[1] = 'M'; pkt[2] = 0x10; pkt[3] = ++s_seq;
     pkt[4] = s_game_id;
     pkt[5] = s_icon_id;
-    strncpy((char*)pkt + 6, s_app_name, 16);
+    /* 名字最多 16 字节，pkt 已在上面 memset 过，剩下的就是 NUL 填充。
+     * 用 memcpy + strnlen 避免 GCC14 的 stringop-truncation 判错（字节结果与原来一致）。 */
+    memcpy(pkt + 6, s_app_name, strnlen(s_app_name, 16));
     esp_now_send(s_bcast, pkt, sizeof(pkt));   // 广播：所有就近 C3 同帧收到
 }
 

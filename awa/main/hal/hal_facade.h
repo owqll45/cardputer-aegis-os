@@ -35,6 +35,11 @@ public:
         return *_settings;
     }
 
+    /* 开机背光渐亮的目标占空比(0..255)，由设置里的"屏幕亮度"换算而来。
+     * HAL init 只记录、不应用；亮度从 0 拉起由开机动画负责，避免上电跳变。 */
+    uint8_t displayBrightnessTarget() const { return _brightness_target; }
+    void applyDisplayBrightness(uint8_t duty) { M5.Display.setBrightness(duty); }
+
     /* ============================================ */
     /* BACKWARD COMPATIBILITY LAYER          */
     /* All original Hal class methods are here */
@@ -276,6 +281,7 @@ private:
     SystemUtils _system_utils;
 
     Settings* _settings = nullptr;
+    uint8_t _brightness_target = 255;
 };
 
 HalFacade& GetHAL();

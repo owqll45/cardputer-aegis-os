@@ -33,24 +33,28 @@ WaterLevelSensor::WaterLevelSensor(int pin) : _pin(pin) {
 }
 
 WaterLevelSensor::~WaterLevelSensor() {
-    // Only delete if we created it (not shared). 
-    // But since we can't easily track ownership without a flag, and M5Unified handle is permanent...
-    // We should NOT delete the handle if it's the shared one.
-    // However, _adc_handle is just a pointer.
-    // If we delete it, M5Unified will be broken.
-    
-    // Check if it's the shared handle
-    if (_adc_handle && _adc_handle != M5.Power.getAdcOneShotHandle()) {
+    /* 注：原本这里用 M5.Power.getAdcOneShotHandle() 判断是不是共享句柄，
+     * 但 fetch_repos.py 固定拉取的 M5Unified 0.2.10 没有这个接口（基线编不过，属既有问题）。
+     * 现在 init() 改为自建 ADC1 单元，句柄一定是我们自己的，直接释放即可。 */
+    if (_adc_handle) {
         adc_oneshot_del_unit(_adc_handle);
+        _adc_handle = nullptr;
     }
 }
 
 bool WaterLevelSensor::init() {
     if (_initialized) return true;
 
-    // 板上电池采样已占用 ADC1 单元, 自己再 new_unit 必然失败并刷错误日志。
-    // 直接复用 M5.Power 的共享单元, 只加一个通道配置。
-    _adc_handle = M5.Power.getAdcOneShotHandle();
+    /* 注：原本复用 M5.Power 的共享 ADC1 单元（getAdcOneShotHandle），
+     * M5Unified 0.2.10 没有该接口，改为自建；失败时按原设计走 GPIO 兜底。 */
+    {
+        adc_oneshot_unit_init_cfg_t unit_config = {
+            .unit_id = ADC_UNIT_1,
+        };
+        if (adc_oneshot_new_unit(&unit_config, &_adc_handle) != ESP_OK) {
+            _adc_handle = nullptr;
+        }
+    }
     esp_err_t ret = (_adc_handle != nullptr) ? ESP_OK : ESP_FAIL;
     if (ret != ESP_OK) {
         // 如果 ADC 单元被占用（adc1 is already in use），我们切换到 GPIO Fallback 模式

@@ -88,7 +88,7 @@ private:
     int _move_count = 0;
 
     // 非法操作/没轮到你时的一行提示(画在棋盘下方空白处)
-    char _msg[28] = { 0 };
+    char _msg[40] = { 0 };
     uint32_t _msg_until = 0;
 
     // Win -> level-up transition

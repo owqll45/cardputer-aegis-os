@@ -61,9 +61,19 @@ void AppMultimeter::_init_adc() {
     // ADC1 GPIO1 (Grove G1)
     _adc_chan_v = ADC_CHANNEL_0;
 
-    // 板上电池采样已由 M5.Power 占用了 ADC1 单元, 再 new_unit 必然失败并刷错误日志。
-    // 直接复用 Power 的共享单元, 只给它加一个通道配置。
-    _adc_handle = M5.Power.getAdcOneShotHandle();
+    /* 注：这里原本是 _adc_handle = M5.Power.getAdcOneShotHandle();
+     * 但 fetch_repos.py 固定拉取的 M5Unified 0.2.10 没有这个接口（更新的版本才有），
+     * 基线在干净环境下编不过。属于既有问题，与本轮开机动画无关。
+     * 先退回自己建 ADC1 oneshot 单元：若 Power 已占用 ADC1，new_unit 会失败，
+     * 此时保持 nullptr，下面的逻辑会正常降级成"ADC 不可用"（不会崩）。 */
+    {
+        adc_oneshot_unit_init_cfg_t unit_config = {
+            .unit_id = ADC_UNIT_1,
+        };
+        if (adc_oneshot_new_unit(&unit_config, &_adc_handle) != ESP_OK) {
+            _adc_handle = nullptr;
+        }
+    }
     if (_adc_handle == nullptr) {
         ESP_LOGE(getAppInfo().name.c_str(), "ADC1 unavailable");
         return;
